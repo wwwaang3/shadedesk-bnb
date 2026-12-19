@@ -1,0 +1,29 @@
+{
+  "name": "shadedesk-bnb",
+  "version": "1.0.0",
+  "description": "Institutional privacy treasury, merchant checkout, selective-disclosure viewing keys, and @hinkal/mcp spend-limit firewall on BNB Chain (56).",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "shadedesk": "./cli/shadedesk.mjs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --outDir docs",
+    "test": "node --test test/shadedesk.test.mjs",
+    "verify": "node cli/shadedesk.mjs verify",
+    "typecheck": "tsc --noEmit",
+    "contracts:test": "forge test --root contracts --no-dynamic-test-linking"
+  },
+  "dependencies": {
+    "@hinkal/common": "0.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^25.10.2",
+    "@types/qrcode": "^1.5.6",
+    "qrcode": "^1.5.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1"
+  }
+}

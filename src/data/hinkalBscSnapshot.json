@@ -1,0 +1,624 @@
+{
+  "capturedAt": "2026-12-19T14:20:32.613Z",
+  "sourcePackage": "@hinkal/common@0.4.2",
+  "chainId": 56,
+  "networkName": "BNB Chain",
+  "defaultRpcUrl": "https://bsc-rpc.publicnode.com",
+  "tokenApiUrl": "https://wallet-prodv12.hinkal.io/server/get-tokens-for-chain",
+  "snapshotBlockNumber": 140272001,
+  "snapshotGasPriceWei": "50000000",
+  "contracts": {
+    "hinkalAddress": {
+      "address": "0x7cb60446d7635C68EDf1c568cac74A1f98c1Cfa4",
+      "bytecodeBytes": 22454
+    },
+    "hinkalHelperAddress": {
+      "address": "0x22EC8949E47795E01A8e42D60f7681075071fD95",
+      "bytecodeBytes": 14428
+    },
+    "depositOnChainUtxosExternalActionAddress": {
+      "address": "0x5c678009c53b154dE1baE9a0b6daE5eB9cE902B0",
+      "bytecodeBytes": 5626
+    },
+    "hinkalWrapperAddress": {
+      "address": "0x0fAb8C78cC588D2dc2B96971685747FC980c08fb",
+      "bytecodeBytes": 5611
+    },
+    "emporiumAddress": {
+      "address": "0x0AEcD18E04FB5263155476059fDcAA41a8efF0F9",
+      "bytecodeBytes": 2227
+    },
+    "emporiumAdminAddress": {
+      "address": "0xD4081DEc94633b863DCAe04ecd63D4cEcA708Ce7",
+      "bytecodeBytes": 1690
+    },
+    "hinkalWalletAddress": {
+      "address": "0xb34e79F356aBd059DF1B1ef0A136Db65f6659e49",
+      "bytecodeBytes": 3589
+    },
+    "lifiExternalActionInstanceAddress": {
+      "address": "0x93A4b8A37B0282e01340f827b92854B1cf956E29",
+      "bytecodeBytes": 6607
+    },
+    "timelockAddress": {
+      "address": "0x65C649917Df3359FbADdf262adb8Aa8e486897c0",
+      "bytecodeBytes": 8260
+    },
+    "receiveVaultFactoryAddress": {
+      "address": "0xB2445b1f2fB462F4cF4EAdb90584ce19DBB0acfd",
+      "bytecodeBytes": 708
+    }
+  },
+  "poseidon2": {
+    "address": "0xA7405f60b443FA6083ECd54d6af59B9d89E349de",
+    "bytecodeBytes": 9743
+  },
+  "poseidon4": {
+    "address": "0x894AaD927d215ABF3F482F7c1CB51c2B38bfAAe0",
+    "bytecodeBytes": 16276
+  },
+  "tokenCount": 51,
+  "tokens": [
+    {
+      "chainId": 56,
+      "symbol": "BNB",
+      "name": "BNB",
+      "address": "0x0000000000000000000000000000000000000000",
+      "decimals": 18,
+      "wrappedAddress": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+      "allowanceStorageOffset": null,
+      "balanceStorageOffset": null,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "WBNB",
+      "name": "Wrapped BNB",
+      "address": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 4,
+      "balanceStorageOffset": 3,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "address": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "address": "0x55d398326f99059fF775485246999027B3197955",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "WETH",
+      "name": "Ethereum Token",
+      "address": "0x2170Ed0880ac9A755fd29B2688956BD959F933F8",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "DAI",
+      "name": "Dai Stablecoin",
+      "address": "0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BTCB",
+      "name": "BTCB Token",
+      "address": "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "AAVE",
+      "name": "Aave Token",
+      "address": "0xfb6115445Bff7b52FeB98650C87f44907E58f802",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "FDUSD",
+      "name": "First Digital USD",
+      "address": "0xc5f0f7b66764F6ec8C8Dff7BA683102295E16409",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 52,
+      "balanceStorageOffset": 51,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SHIB",
+      "name": "SHIBA INU",
+      "address": "0x2859e4544C4bB03966803b044A93563Bd2D0DD4D",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "Cake",
+      "name": "PancakeSwap Token",
+      "address": "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "LINK",
+      "name": "ChainLink Token",
+      "address": "0xF8A0BF9cF54Bb92F17374d9e9A321E6a111a51bD",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "UNI",
+      "name": "Uniswap",
+      "address": "0xBf5140A22578168FD562DCcF235E5D43A02ce9B1",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "DOT",
+      "name": "Polkadot Token",
+      "address": "0x7083609fCE4d1d8Dc0C979AAb8c869Ea2C873402",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "ADA",
+      "name": "Cardano Token",
+      "address": "0x3EE2200Efb3400fAbB9AacF31297cBdD1d435D47",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "XRP",
+      "name": "XRP Token",
+      "address": "0x1D2F0da169ceB9fC7B3144628dB156f3F6c60dBE",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "DOGE",
+      "name": "Dogecoin",
+      "address": "0xbA2aE424d960c26247Dd6c32edC70B295c744C43",
+      "decimals": 8,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "LTC",
+      "name": "Litecoin Token",
+      "address": "0x4338665CBB7B2485A8855A139b75D5e34AB0DB94",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BCH",
+      "name": "Bitcoin Cash Token",
+      "address": "0x8fF795a6F4D97E7887C79beA79aba5cc76444aDf",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "FIL",
+      "name": "Filecoin",
+      "address": "0x0D8Ce2A99Bb6e3B7Db580eD848240e4a0F9aE153",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "ATOM",
+      "name": "Cosmos Token",
+      "address": "0x0Eb3a705fc54725037CC9e008bDede697f62F335",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SOL",
+      "name": "SOLANA",
+      "address": "0x570A5D26f7765Ecb712C0924E4De545B89fD43dF",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "TRX",
+      "name": "TRON",
+      "address": "0xCE7de646e7208a4Ef112cb6ed5038FA6cC6b12e3",
+      "decimals": 6,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "FLOKI",
+      "name": "FLOKI",
+      "address": "0xfb5b838b6cfeedc2873ab27866079ac55363d37e",
+      "decimals": 9,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "VET",
+      "name": "VeChain",
+      "address": "0x6FDcdfef7c496407cCb0cEC90f9C5Aaa1Cc8D888",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "GMT",
+      "name": "Green Metaverse Token",
+      "address": "0x3019BF2a2eF8040C242C9a4c5c4BD4C81678b2A1",
+      "decimals": 8,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BUSD",
+      "name": "BUSD Token",
+      "address": "0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "ZEC",
+      "name": "Zcash Token",
+      "address": "0x1Ba42e5193dfA8B03D15dd1B86a3113bbBEF8Eeb",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "ONE",
+      "name": "Harmony ONE",
+      "address": "0x03fF0ff224f904be3118461335064bB48Df47938",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "COMP",
+      "name": "Compound Coin",
+      "address": "0x52CE071Bd9b1C4B00A0b92D298c512478CaD67e8",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SUSHI",
+      "name": "SushiToken",
+      "address": "0x947950BcC74888a40Ffa2593C5798F11Fc9124C4",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BAT",
+      "name": "Basic Attention Token",
+      "address": "0x101d82428437127bF1608F699CD651e6Abf9766E",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BAND",
+      "name": "Band Protocol Token",
+      "address": "0xAD6cAEb32CD2c308980a548bD0Bc5AA4306c6c18",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SXP",
+      "name": "Swipe",
+      "address": "0x47BEAd2563dCBf3bF2c9407fEa4dC236fAbA485A",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 3,
+      "balanceStorageOffset": 2,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "YFI",
+      "name": "yearn.finance",
+      "address": "0x88f1A5ae2A3BF98AEAF342D26B30a79438c9142e",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "TWT",
+      "name": "Trust Wallet",
+      "address": "0x4B0F1812e5Df2A09796481Ff14017e6005508003",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "EURA",
+      "name": "EURA (previously agEUR)",
+      "address": "0x12f31B73D812C6Bb0d735a218c086d44D5fe5f89",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 52,
+      "balanceStorageOffset": 51,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "axlUSDC",
+      "name": "Axelar Wrapped USDC",
+      "address": "0x4268B8F0B87b6Eae5d897996E6b845ddbD99Adf3",
+      "decimals": 6,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "WBTC",
+      "name": "Wrapped BTC",
+      "address": "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c",
+      "decimals": 8,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 6,
+      "balanceStorageOffset": 5,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "EGLD",
+      "name": "Elrond",
+      "address": "0xbF7c81FFF98BbE61B40Ed186e4AfD6DDd01337fe",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SFP",
+      "name": "SafePal Token",
+      "address": "0xD41FDb03Ba84762dD66a0af1a6C8540FF1ba5dfb",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "CTK",
+      "name": "CertiK Token",
+      "address": "0xA8c2B8eec3d368C0253ad3dae65a5F2BBB89c929",
+      "decimals": 6,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 4,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "SNX",
+      "name": "Synthetix Network Token",
+      "address": "0x9Ac983826058b8a9C7Aa1C9171441191232E8404",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "TUSD",
+      "name": "TrueUSD",
+      "address": "0x40af3827F39D0EAcBF4A168f8D4ee67c121D11c9",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 6,
+      "balanceStorageOffset": 5,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "ZIL",
+      "name": "Zilliqa",
+      "address": "0xb86AbCb37C3A4B64f74f59301AFF131a1BEcC787",
+      "decimals": 12,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "AXS",
+      "name": "Axie Infinity Shard",
+      "address": "0x715D400F88C167884bbCc41C5FeA407ed4D2f8A0",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "BTT",
+      "name": "BitTorrent",
+      "address": "0x352Cb5E19b12FC216548a2677bD0fce83BaE434B",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 1,
+      "balanceStorageOffset": 0,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "MATIC",
+      "name": "Matic Token",
+      "address": "0xCC42724C6683B7E57334c4E856f4c9965ED682bD",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "INJ",
+      "name": "Injective Protocol",
+      "address": "0xa2B726B1145A4773F68593CF171187d8EBe4d495",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "AVAX",
+      "name": "Avalanche",
+      "address": "0x1CE0c2827e2eF14D5C4f29a091d735A204794041",
+      "decimals": 18,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": 2,
+      "balanceStorageOffset": 1,
+      "isVyper": false
+    },
+    {
+      "chainId": 56,
+      "symbol": "mUSD",
+      "name": "MetaMask USD",
+      "address": "0xacA92E438df0B2401fF60dA7E4337B687a2435DA",
+      "decimals": 6,
+      "wrappedAddress": null,
+      "allowanceStorageOffset": "0xcbbe23efb65c1eaba394256c463812c20abdb5376e247eba1d0e1e92054da100",
+      "balanceStorageOffset": "0xee2f6fc7e2e5879b17985791e0d12536cba689bda43c77b8911497248f4af102",
+      "isVyper": false
+    }
+  ]
+}
