@@ -13,11 +13,12 @@ Institutional privacy treasury, shielded payroll & merchant checkout router, cry
 - **Live BNB Chain (`56`) Mainnet Verified:**
   - Official deployment addresses extracted directly from `@hinkal/common@0.4.2` (`common/src/constants/deploy-data/deploy-data-bnbMainnet.json.cjs` and `chains.constants.cjs`).
   - Live `eth_chainId`, `eth_blockNumber`, `eth_gasPrice`, `eth_getCode` bytecode verification for all 10 deployed Hinkal contracts + `poseidon2` and `poseidon4` via `https://bsc-dataseed.binance.org` (fallback `https://bsc-rpc.publicnode.com`).
+  - Refreshed `2026-12-31` read-only telemetry snapshot saved in [`telemetry/bsc-rpc-snapshot.json`](./telemetry/bsc-rpc-snapshot.json) and [`src/data/hinkalBscSnapshot.json`](./src/data/hinkalBscSnapshot.json): **BSC Mainnet (`56`)** block `#142,573,107` (`0x87f7e33`, gas `0.05 gwei` via `https://bsc-dataseed.binance.org/`) and **BSC Testnet (`97`)** block `#151,698,397` (`0x90abbdd`, gas `0.1 gwei` via `https://bsc-testnet-rpc.publicnode.com`).
   - Live view reads: `Hinkal.getRootHash()`, `Hinkal.m_index()`, `Hinkal.owner()` (Timelock), `HinkalHelper.getRelayStore()`, `HinkalHelper.MAX_LEAVES_PD()` (`100`), `HinkalHelper.calculateRelayFee(...)`, `ReceiveVaultFactory.vaultVersionCount()`, and live pool balances (`BNB`, `USDT`, `USDC`, `WBNB`).
   - Live token list: `51` supported BSC tokens fetched via `POST https://wallet-prodv12.hinkal.io/server/get-tokens-for-chain` (`{ "chainId": 56 }`), the exact route in `@hinkal/common@0.4.2`.
   - Complete `35`-tool catalog audited directly from `@hinkal/mcp@0.0.8` README.
-- **Locally Simulated / Self-Contained:**
-  - `contracts/src/ShadeDeskTreasury.sol` is compiled and tested locally in Foundry (`22/22` tests including `4 × 256`-run fuzz suites); it is **not** broadcast to BSC mainnet.
+- **Locally Simulated / Honest `$0.00` Spend Scope:**
+  - `contracts/src/ShadeDeskTreasury.sol` is compiled and tested locally in Foundry (`22/22` tests including `4 × 256`-run fuzz suites); it is **not** broadcast to BSC mainnet or testnet (`$0.00` real wallet spend, zero fake hashes).
   - UTXO payroll note splitting, stealth merchant checkout QR payloads, BscScan metadata exposure reduction scores (explicitly labeled **heuristic field exposure**), Web Crypto AES-256-GCM viewing keys, and the `@hinkal/mcp` JSON-RPC firewall evaluator run locally in-browser and in Node CLI with no custody or private-key handling.
 
 ## Official Hinkal BNB Chain (`56`) Contracts Verified

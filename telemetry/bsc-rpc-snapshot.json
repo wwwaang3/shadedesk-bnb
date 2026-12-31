@@ -1,0 +1,98 @@
+{
+  "capturedAt": "2026-12-31T14:09:51.447Z",
+  "mode": "read-only",
+  "walletSpendUsd": 0,
+  "track": "Hinkal ($2,500)",
+  "bscMainnet": {
+    "rpcUsed": "https://bsc-dataseed.binance.org/",
+    "chainId": 56,
+    "chainIdHex": "0x38",
+    "blockNumber": 142573107,
+    "blockHex": "0x87f7e33",
+    "gasPriceWei": "50000000",
+    "gasPriceGwei": 0.05
+  },
+  "bscTestnet": {
+    "rpcUsed": "https://bsc-testnet-rpc.publicnode.com",
+    "chainId": 97,
+    "chainIdHex": "0x61",
+    "blockNumber": 151698397,
+    "blockHex": "0x90abbdd",
+    "gasPriceWei": "100000000",
+    "gasPriceGwei": 0.1
+  },
+  "contracts": {
+    "hinkalAddress": {
+      "address": "0x7cb60446d7635C68EDf1c568cac74A1f98c1Cfa4",
+      "bytecodeBytes": 22454,
+      "bytecodeHexLen": 44910,
+      "deployed": true
+    },
+    "hinkalHelperAddress": {
+      "address": "0x22EC8949E47795E01A8e42D60f7681075071fD95",
+      "bytecodeBytes": 14428,
+      "bytecodeHexLen": 28858,
+      "deployed": true
+    },
+    "depositOnChainUtxosExternalActionAddress": {
+      "address": "0x5c678009c53b154dE1baE9a0b6daE5eB9cE902B0",
+      "bytecodeBytes": 5626,
+      "bytecodeHexLen": 11254,
+      "deployed": true
+    },
+    "hinkalWrapperAddress": {
+      "address": "0x0fAb8C78cC588D2dc2B96971685747FC980c08fb",
+      "bytecodeBytes": 5611,
+      "bytecodeHexLen": 11224,
+      "deployed": true
+    },
+    "emporiumAddress": {
+      "address": "0x0AEcD18E04FB5263155476059fDcAA41a8efF0F9",
+      "bytecodeBytes": 2227,
+      "bytecodeHexLen": 4456,
+      "deployed": true
+    },
+    "emporiumAdminAddress": {
+      "address": "0xD4081DEc94633b863DCAe04ecd63D4cEcA708Ce7",
+      "bytecodeBytes": 1690,
+      "bytecodeHexLen": 3382,
+      "deployed": true
+    },
+    "hinkalWalletAddress": {
+      "address": "0xb34e79F356aBd059DF1B1ef0A136Db65f6659e49",
+      "bytecodeBytes": 3589,
+      "bytecodeHexLen": 7180,
+      "deployed": true
+    },
+    "lifiExternalActionInstanceAddress": {
+      "address": "0x93A4b8A37B0282e01340f827b92854B1cf956E29",
+      "bytecodeBytes": 6607,
+      "bytecodeHexLen": 13216,
+      "deployed": true
+    },
+    "timelockAddress": {
+      "address": "0x65C649917Df3359FbADdf262adb8Aa8e486897c0",
+      "bytecodeBytes": 8260,
+      "bytecodeHexLen": 16522,
+      "deployed": true
+    },
+    "receiveVaultFactoryAddress": {
+      "address": "0xB2445b1f2fB462F4cF4EAdb90584ce19DBB0acfd",
+      "bytecodeBytes": 708,
+      "bytecodeHexLen": 1418,
+      "deployed": true
+    },
+    "poseidon2": {
+      "address": "0xA7405f60b443FA6083ECd54d6af59B9d89E349de",
+      "bytecodeBytes": 9743,
+      "bytecodeHexLen": 19488,
+      "deployed": true
+    },
+    "poseidon4": {
+      "address": "0x894AaD927d215ABF3F482F7c1CB51c2B38bfAAe0",
+      "bytecodeBytes": 16276,
+      "bytecodeHexLen": 32554,
+      "deployed": true
+    }
+  }
+}
