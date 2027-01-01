@@ -1,7 +1,7 @@
 export interface PayoutRecipient {
   label: string;
   stealthAlias: string;
-  amountUnits: number; // human decimal amount (e.g., 1250.5)
+  amountUnits: number | string; // human decimal amount (e.g., 1250.5)
 }
 
 export interface ShieldedNote {
@@ -89,9 +89,26 @@ export async function sha256Hex(input: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
+const HEX_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+
+function assertValidDecimals(decimals: number): void {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new Error(`Invalid token decimals: ${decimals}`);
+  }
+}
+
+function sanitizeLabel(raw: string, fallback: string, maxLen = 96): string {
+  const clean = String(raw ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim();
+  return (clean || fallback).slice(0, maxLen);
+}
+
 export function parseAtomicUnits(amount: number | string, decimals: number): bigint {
+  assertValidDecimals(decimals);
+  if (typeof amount === 'number' && (!Number.isFinite(amount) || amount < 0)) {
+    throw new Error(`Invalid numeric amount: ${amount}`);
+  }
   const str = String(amount).trim();
-  if (!/^\d+(\.\d+)?$/.test(str)) {
+  if (str.length === 0 || str.length > 100 || !/^\d+(\.\d+)?$/.test(str)) {
     throw new Error(`Invalid numeric amount: ${str}`);
   }
   const [whole, frac = ''] = str.split('.');
@@ -102,6 +119,7 @@ export function parseAtomicUnits(amount: number | string, decimals: number): big
 }
 
 export function formatAtomicUnits(value: bigint, decimals: number): string {
+  assertValidDecimals(decimals);
   const neg = value < 0n;
   const abs = neg ? -value : value;
   const base = 10n ** BigInt(decimals);
@@ -119,12 +137,18 @@ export function calculateHinkalRelayFee(
   flatFeeAtomic: bigint,
   variableRateBps: bigint,
 ): bigint {
+  if (balanceAtomic < 0n || flatFeeAtomic < 0n) {
+    throw new Error('Relay fee amounts must be non-negative');
+  }
+  if (variableRateBps < 0n || variableRateBps > 10_000n) {
+    throw new Error(`variableRateBps out of range (0..10000): ${variableRateBps.toString()}`);
+  }
   if (balanceAtomic <= flatFeeAtomic) return balanceAtomic;
   return flatFeeAtomic + ((balanceAtomic - flatFeeAtomic) * variableRateBps) / 10_000n;
 }
 
 export function computeExposureMetrics(recipientCount: number): ExposureMetrics {
-  const count = Math.max(1, recipientCount);
+  const count = Number.isFinite(recipientCount) ? Math.max(1, Math.floor(recipientCount)) : 1;
   const graphMultiplier = count >= 3 ? 20 : count === 2 ? 15 : 10;
   const fields: ExposureField[] = [
     {
@@ -211,16 +235,24 @@ export async function buildShieldedPayrollPlan(params: {
     batchLabel = 'payroll-run',
   } = params;
 
-  if (!recipients.length) throw new Error('At least one payroll recipient is required');
+  if (!HEX_ADDRESS_RE.test(tokenAddress)) {
+    throw new Error(`Invalid token address: ${tokenAddress}`);
+  }
+  if (!Number.isInteger(variableRateBps) || variableRateBps < 0 || variableRateBps > 1_000) {
+    throw new Error('variableRateBps must be an integer between 0 and 1000 bps');
+  }
+  if (!Array.isArray(recipients) || !recipients.length) throw new Error('At least one payroll recipient is required');
   if (recipients.length + 1 > MAX_HINKAL_PROOFLESS_LEAVES) {
     throw new Error(`Note count exceeds HinkalHelper.MAX_LEAVES_PD (${MAX_HINKAL_PROOFLESS_LEAVES})`);
   }
 
   const inputAtomic = parseAtomicUnits(treasuryInputUnits, decimals);
   const flatFeeAtomic = parseAtomicUnits(flatFeeUnits, decimals);
-  const recipientAtomics = recipients.map((r) => {
+  const recipientAtomics = recipients.map((r, idx) => {
+    if (!r || typeof r !== 'object') throw new Error(`Invalid recipient at index ${idx}`);
+    const label = sanitizeLabel(r.label, `Recipient ${idx + 1}`);
     const amt = parseAtomicUnits(r.amountUnits, decimals);
-    if (amt <= 0n) throw new Error(`Recipient ${r.label} amount must be > 0`);
+    if (amt <= 0n) throw new Error(`Recipient ${label} amount must be > 0`);
     return amt;
   });
 
@@ -324,22 +356,33 @@ export async function createMerchantInvoice(params: {
     ttlMinutes = 60,
   } = params;
 
+  if (!HEX_ADDRESS_RE.test(tokenAddress)) {
+    throw new Error(`Invalid token address: ${tokenAddress}`);
+  }
+  const cleanMerchant = sanitizeLabel(merchantLabel, '', 96);
+  if (!cleanMerchant) throw new Error('Merchant label is required');
+  const cleanMemo = sanitizeLabel(memoTag, 'order', 96);
+  const cleanSymbol = sanitizeLabel(tokenSymbol, '', 32);
+  if (!cleanSymbol) throw new Error('Token symbol is required');
   const netAmountAtomic = parseAtomicUnits(amountUnits, decimals);
   if (netAmountAtomic <= 0n) throw new Error('Invoice amount must be > 0');
-  if (maxRelayerFeeBps < 0 || maxRelayerFeeBps > 500) {
-    throw new Error('Relayer fee cap must be between 0 and 500 bps');
+  if (!Number.isInteger(maxRelayerFeeBps) || maxRelayerFeeBps < 0 || maxRelayerFeeBps > 500) {
+    throw new Error('Relayer fee cap must be an integer between 0 and 500 bps');
+  }
+  if (!Number.isFinite(ttlMinutes) || ttlMinutes <= 0 || ttlMinutes > 525_600) {
+    throw new Error('Invoice TTL must be between 1 and 525600 minutes');
   }
 
   const maxRelayerFeeAtomic = (netAmountAtomic * BigInt(maxRelayerFeeBps)) / 10_000n;
   const nonce = randomHex32();
-  const invoiceId = await sha256Hex(`INV:56:${merchantLabel}:${netAmountAtomic}:${nonce}`);
+  const invoiceId = await sha256Hex(`INV:56:${cleanMerchant}:${netAmountAtomic}:${nonce}`);
   const encryptedNoteCommitment = await sha256Hex(`INV_NOTE:${invoiceId}:${tokenAddress}:${netAmountAtomic}:${nonce}`);
-  const stealthReceiptHash = await sha256Hex(`STEALTH_RECEIPT:${invoiceId}:${memoTag}:${nonce}`);
+  const stealthReceiptHash = await sha256Hex(`STEALTH_RECEIPT:${invoiceId}:${cleanMemo}:${nonce}`);
   const expiresAtIso = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
 
   const uri =
     `shadedesk://pay?chain=56&pool=${HINKAL_BSC_POOL_ADDRESS}` +
-    `&token=${tokenAddress}&symbol=${encodeURIComponent(tokenSymbol)}` +
+    `&token=${tokenAddress}&symbol=${encodeURIComponent(cleanSymbol)}` +
     `&amount=${netAmountAtomic.toString()}&maxFee=${maxRelayerFeeAtomic.toString()}` +
     `&inv=${invoiceId.slice(0, 18)}&comm=${encryptedNoteCommitment.slice(0, 18)}` +
     `&receipt=${stealthReceiptHash.slice(0, 18)}&exp=${encodeURIComponent(expiresAtIso)}`;
@@ -349,7 +392,7 @@ export async function createMerchantInvoice(params: {
     invoiceId,
     chainId: 56,
     hinkalPool: HINKAL_BSC_POOL_ADDRESS,
-    tokenSymbol,
+    tokenSymbol: cleanSymbol,
     tokenAddress,
     decimals,
     netAmountAtomic: netAmountAtomic.toString(),
@@ -359,7 +402,7 @@ export async function createMerchantInvoice(params: {
     encryptedNoteCommitment,
     stealthReceiptHash,
     expiresAtIso,
-    memoTag,
+    memoTag: cleanMemo,
     uri,
   };
 }

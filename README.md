@@ -13,12 +13,12 @@ Institutional privacy treasury, shielded payroll & merchant checkout router, cry
 - **Live BNB Chain (`56`) Mainnet Verified:**
   - Official deployment addresses extracted directly from `@hinkal/common@0.4.2` (`common/src/constants/deploy-data/deploy-data-bnbMainnet.json.cjs` and `chains.constants.cjs`).
   - Live `eth_chainId`, `eth_blockNumber`, `eth_gasPrice`, `eth_getCode` bytecode verification for all 10 deployed Hinkal contracts + `poseidon2` and `poseidon4` via `https://bsc-dataseed.binance.org` (fallback `https://bsc-rpc.publicnode.com`).
-  - Refreshed `2026-12-31` read-only telemetry snapshot saved in [`telemetry/bsc-rpc-snapshot.json`](./telemetry/bsc-rpc-snapshot.json) and [`src/data/hinkalBscSnapshot.json`](./src/data/hinkalBscSnapshot.json): **BSC Mainnet (`56`)** block `#142,573,107` (`0x87f7e33`, gas `0.05 gwei` via `https://bsc-dataseed.binance.org/`) and **BSC Testnet (`97`)** block `#151,698,397` (`0x90abbdd`, gas `0.1 gwei` via `https://bsc-testnet-rpc.publicnode.com`).
+  - Refreshed `2027-01-01` read-only telemetry snapshot saved in [`telemetry/bsc-rpc-snapshot.json`](./telemetry/bsc-rpc-snapshot.json) and [`src/data/hinkalBscSnapshot.json`](./src/data/hinkalBscSnapshot.json): **BSC Mainnet (`56`)** block `#142,697,554` (`0x8816452`, gas `0.05 gwei` via `https://bsc-dataseed.binance.org/`) and **BSC Testnet (`97`)** block `#151,822,662` (`0x90ca146`, gas `0.1 gwei` via `https://bsc-testnet-rpc.publicnode.com`).
   - Live view reads: `Hinkal.getRootHash()`, `Hinkal.m_index()`, `Hinkal.owner()` (Timelock), `HinkalHelper.getRelayStore()`, `HinkalHelper.MAX_LEAVES_PD()` (`100`), `HinkalHelper.calculateRelayFee(...)`, `ReceiveVaultFactory.vaultVersionCount()`, and live pool balances (`BNB`, `USDT`, `USDC`, `WBNB`).
   - Live token list: `51` supported BSC tokens fetched via `POST https://wallet-prodv12.hinkal.io/server/get-tokens-for-chain` (`{ "chainId": 56 }`), the exact route in `@hinkal/common@0.4.2`.
   - Complete `35`-tool catalog audited directly from `@hinkal/mcp@0.0.8` README.
 - **Locally Simulated / Honest `$0.00` Spend Scope:**
-  - `contracts/src/ShadeDeskTreasury.sol` is compiled and tested locally in Foundry (`22/22` tests including `4 × 256`-run fuzz suites); it is **not** broadcast to BSC mainnet or testnet (`$0.00` real wallet spend, zero fake hashes).
+  - `contracts/src/ShadeDeskTreasury.sol` is compiled and tested locally in Foundry (`40/40` tests including `7 × 256`-run fuzz suites); it is **not** broadcast to BSC mainnet or testnet (`$0.00` real wallet spend, zero fake hashes).
   - UTXO payroll note splitting, stealth merchant checkout QR payloads, BscScan metadata exposure reduction scores (explicitly labeled **heuristic field exposure**), Web Crypto AES-256-GCM viewing keys, and the `@hinkal/mcp` JSON-RPC firewall evaluator run locally in-browser and in Node CLI with no custody or private-key handling.
 
 ## Official Hinkal BNB Chain (`56`) Contracts Verified
@@ -43,18 +43,28 @@ Extracted from `@hinkal/common@0.4.2` and verified with `eth_getCode` on BNB Cha
 ## Architecture
 
 - **`contracts/src/ShadeDeskTreasury.sol`**:
-  - **Shielded Merchant Invoices:** Encrypted note commitments, stealth receipt hash verification, expiry/cancel controls, nullifier replay protection, relayer fee BPS cap, balance-delta escrow accounting, and `nonReentrant` guards.
-  - **Shielded Batch Payroll Router:** Capped at `MAX_PAYROLL_NOTES_PER_BATCH = 100` (matching live `HinkalHelper.MAX_LEAVES_PD()`), per-batch duplicate nullifier detection, chained commitment root, exact total conservation.
-  - **Viewing-Key Attestation Registry:** Anchors only the `SHA-256` commitment of an AES-256-GCM disclosure bundle on-chain (no amounts, memos, or counterparties leaked), with issuer revocation.
-  - **AI-Agent Spend Policy Guard:** On-chain mirror of the `@hinkal/mcp` policy firewall enforcing active state, token/action allowlists, per-tx cap, rolling 24h cap, and intent replay protection.
+  - **Shielded Merchant Invoices:** Encrypted note commitments, stealth receipt hash verification, expiry/cancel controls, nullifier replay protection, overflow-safe relayer fee BPS cap, balance-delta escrow accounting (incl. relayer-side fee-on-transfer verification), EOA token rejection, `nonReentrant` guards, and `address(this)` recipient protection.
+  - **Shielded Batch Payroll Router:** Capped at `MAX_PAYROLL_NOTES_PER_BATCH = 100` (matching live `HinkalHelper.MAX_LEAVES_PD()`), per-batch duplicate nullifier detection, canonical `abi.encode` domain-separated root, exact total conservation, and `releasePayrollBatch()` escrow settlement.
+  - **Viewing-Key Attestation Registry:** Anchors only the `SHA-256` commitment of an AES-256-GCM disclosure bundle on-chain (no amounts, memos, or counterparties leaked), with issuer/owner revocation.
+  - **AI-Agent Spend Policy Guard:** On-chain mirror of the `@hinkal/mcp` policy firewall enforcing active state, token/action allowlists, per-tx cap, overflow-safe rolling 24h cap, and chain/contract/agent-scoped intent replay protection.
+  - **Governance & Emergency Controls:** Two-step ownership (`transferOwnership` + `acceptOwnership` + `cancelOwnershipTransfer`), `pause()`/`unpause()` keeping exits and revocations live, and surplus-only `rescueExcessTokens()` / `rescueExcessNative()` (never touches `escrowedTokenBalance`).
 - **`src/core/`**: Browser + Node 24 dual-runtime TypeScript modules:
-  - `hinkalBsc.ts` — Live BSC `56` RPC + Hinkal token API reader with retry/fallback + snapshot parity.
-  - `shieldedFlow.ts` — UTXO payroll note splitter, merchant `shadedesk://pay` invoice URI generator, `HinkalHelper` fee parity, and heuristic exposure reduction calculator.
-  - `viewingKey.ts` — Web Crypto `AES-256-GCM` selective-disclosure exporter & independent `SHA-256` commitment verifier.
-  - `mcpGuard.ts` — Full `35`-tool `@hinkal/mcp@0.0.8` JSON-RPC 2.0 spend-limit firewall, rolling 24h ledger, and MCP client config generator.
+  - `hinkalBsc.ts` — Live BSC `56` RPC + Hinkal token API reader with HTTPS scheme checks, strict hex/`chainId === 56` validation, bounded `decodeAddressArray()`, retry/fallback, and snapshot parity.
+  - `shieldedFlow.ts` — UTXO payroll note splitter, merchant `shadedesk://pay` invoice URI generator, `HinkalHelper` fee parity, strict decimal/address/BPS/TTL validation, and heuristic exposure reduction calculator.
+  - `viewingKey.ts` — Web Crypto `AES-256-GCM` selective-disclosure exporter & independent `SHA-256` commitment verifier with canonical base64url, 12-byte IV, field-allowlist, constant-time hash comparison, and prototype-pollution defenses.
+  - `mcpGuard.ts` — Full `35`-tool `@hinkal/mcp@0.0.8` JSON-RPC 2.0 spend-limit firewall with strict token-address allowlisting, alias consistency checks, non-shadowable amount validation, case-insensitive x402 source enforcement, required explicit `chainId`, defensive policy cloning, and log-injection sanitization.
   - `hinkalSdkBridge.mjs` — Node bridge loading `@hinkal/common@0.4.2` directly for CLI/tests parity verification.
-- **`cli/shadedesk.mjs`**: Node CLI with `verify` (`10` live + offline checks), `registry`, `invoice`, `payroll`, `viewing-key`, and `guard-check`.
+- **`cli/shadedesk.mjs`**: Node CLI with `verify` (`10` live + offline checks), `registry`, `invoice`, `payroll`, `viewing-key`, and `guard-check` (strict `--flag` / `--flag=val` parsing, explicit token lookup, non-zero exit codes on errors).
 - **`docs/`**: Static 4-tab Vite web app deployed directly via GitHub Pages (`main:/docs`).
+
+## Security Hardening & Self-Audit Summary
+
+Completed adversarial self-audit across Solidity, TypeScript, CLI, and UI (`$0.00` mainnet spend, zero ABI breaks):
+
+- **Solidity (`ShadeDeskTreasury.sol`):** Added `releasePayrollBatch()` to prevent permanently locking escrowed payroll tokens; implemented two-step ownership (`pendingOwner`/`acceptOwnership`/`cancelOwnershipTransfer`) and `pause()`/`unpause()` keeping exits and revocations live; added surplus-only `rescueExcessTokens()` and `rescueExcessNative()` (handling non-payable recipients safely); added `token.code.length > 0` EOA checks, strict 32-byte boolean ERC-20 return validation, `address(this)` recipient/relayer blocks, relayer-side fee-on-transfer delta checks (allowing self-relay), overflow-safe `_maxBpsFee()` mulDiv and daily-cap subtraction, canonical `abi.encode` batch root, and `(chainid, address(this), agent, intent)`-scoped intent replay protection.
+- **MCP Firewall (`mcpGuard.ts`):** Closed `0x...` arbitrary token bypass (now requires valid 40-hex address matching allowlisted tokens); checked all token aliases (`token`/`symbol`/`fromToken`) and rejected non-string values; fixed scalar amount shadowing of `maxAmount`/`recipients` and negative/NaN/hex/scientific amount bypasses; blocked corrupt policy caps/ledgers (`INVALID_POLICY`); blocked mixed-case/whitespace x402 `source`; required explicit valid `chainId` on mutating calls; blocked prototype-pollution keys and deep graphs; defensively cloned policies inside `createGuardHandler()`; sanitized tool names in verdicts.
+- **Viewing Keys & Shielded Flow (`viewingKey.ts`, `shieldedFlow.ts`):** Enforced canonical base64url, 43-char `sdk1:` keys, 12-byte IV, >=16-byte GCM tag, field allowlists, duplicate rejection, constant-time SHA-256 comparison, safe `canonicalJson()`, strict decimal/BPS/TTL/address validation (fixing `NaN` BPS bypass), and safe `BigInt` fee range checks.
+- **RPC, UI & CLI (`hinkalBsc.ts`, `main.ts`, `cli/shadedesk.mjs`):** Enforced HTTPS/local RPC URLs, strict hex quantities and `chainId === 56`, bounded `decodeAddressArray()`, sanitized Hinkal token API entries, explicit UI `invoiceError` state, safe BscScan `href` hex checks, fixed falsy `|| fallback` bugs and `NaN` policy clamping in `src/main.ts`, strict CLI flag parsing (`--flag=val` and unknown flag/command exit `1`), and eliminated silent token fallback to `USDT`.
 
 ## Screenshots
 
@@ -72,9 +82,9 @@ Extracted from `@hinkal/common@0.4.2` and verified with `eth_getCode` on BNB Cha
 npm install
 npx tsc --noEmit
 npm run build
-npm test                                               # 24/24 node --test tests
+npm test                                               # 48/48 node --test tests
 node cli/shadedesk.mjs verify                          # 10/10 live BSC 56 + offline checks
-forge test --root contracts --no-dynamic-test-linking  # 22/22 tests (4 × 256 fuzz runs)
+forge test --root contracts --no-dynamic-test-linking  # 40/40 tests (7 × 256 fuzz runs)
 ```
 
 ### CLI Examples

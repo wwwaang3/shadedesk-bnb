@@ -13,7 +13,12 @@ export function loadHinkalCommonBsc() {
   const chains = require(path.join(pkgDir, 'common/src/constants/chains.constants.cjs'));
   const bnbDeploy = require(path.join(pkgDir, 'common/src/constants/deploy-data/deploy-data-bnbMainnet.json.cjs')).default;
   const serverUrls = require(path.join(pkgDir, 'common/src/API/getServerURL.cjs'));
-  const bscEntry = chains.networkRegistry[chains.chainIds.bnbMainnet];
+  const bscEntry = chains.networkRegistry?.[chains.chainIds?.bnbMainnet];
+  if (!bscEntry || !bscEntry.contractData || !bnbDeploy || typeof bnbDeploy !== 'object') {
+    throw new Error('Unexpected @hinkal/common BSC registry layout');
+  }
+  const hinkalAbi = Array.isArray(bscEntry.contractData.hinkalABI) ? bscEntry.contractData.hinkalABI : [];
+  const helperAbi = Array.isArray(bscEntry.contractData.hinkalHelperABI) ? bscEntry.contractData.hinkalHelperABI : [];
   return {
     packageName: pkg.name,
     packageVersion: pkg.version,
@@ -24,9 +29,9 @@ export function loadHinkalCommonBsc() {
     defaultRpcUrl: bscEntry.rpcUrl,
     serverUrl: serverUrls.SERVER_URL,
     contracts: bnbDeploy,
-    hinkalAbiFunctions: bscEntry.contractData.hinkalABI
+    hinkalAbiFunctions: hinkalAbi
       .filter((x) => typeof x === 'string' && x.startsWith('function ')),
-    hinkalHelperAbiFunctions: bscEntry.contractData.hinkalHelperABI
+    hinkalHelperAbiFunctions: helperAbi
       .filter((x) => typeof x === 'string' && x.startsWith('function ')),
   };
 }

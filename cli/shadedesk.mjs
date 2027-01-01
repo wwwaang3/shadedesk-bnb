@@ -21,10 +21,40 @@ import {
   evaluateMcpToolCall,
 } from '../src/core/mcpGuard.ts';
 
-function getArg(args, flag, fallback) {
-  const idx = args.indexOf(flag);
-  if (idx !== -1 && idx + 1 < args.length) return args[idx + 1];
-  return fallback;
+function parseFlags(args, allowedFlags) {
+  const allowed = new Set(allowedFlags);
+  const values = {};
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (!token.startsWith('--')) {
+      throw new Error(`Unexpected positional argument: ${token}`);
+    }
+    const eqIdx = token.indexOf('=');
+    const flag = eqIdx === -1 ? token : token.slice(0, eqIdx);
+    if (!allowed.has(flag)) {
+      throw new Error(`Unknown flag: ${flag}`);
+    }
+    if (eqIdx !== -1) {
+      const val = token.slice(eqIdx + 1);
+      if (val === '') throw new Error(`Missing value for flag: ${flag}`);
+      values[flag] = val;
+    } else {
+      if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
+        throw new Error(`Missing value for flag: ${flag}`);
+      }
+      values[flag] = args[++i];
+    }
+  }
+  return values;
+}
+
+function findTokenOrThrow(snap, symbol) {
+  const needle = String(symbol).trim().toUpperCase();
+  const tok = snap.tokens.find((t) => t.symbol.toUpperCase() === needle);
+  if (!tok) {
+    throw new Error(`Unsupported token symbol "${symbol}" on BSC (56). Run "registry" to list supported tokens.`);
+  }
+  return tok;
 }
 
 async function cmdRegistry() {
@@ -55,30 +85,34 @@ async function cmdRegistry() {
 }
 
 async function cmdInvoice(args) {
-  const amount = getArg(args, '--amount', '250');
-  const symbol = getArg(args, '--token', 'USDT');
-  const merchant = getArg(args, '--merchant', 'ShadeDesk Merchant');
-  const memo = getArg(args, '--memo', 'order-1042');
+  const flags = parseFlags(args, ['--amount', '--token', '--merchant', '--memo', '--max-fee-bps', '--ttl']);
+  const amount = flags['--amount'] ?? '250';
+  const symbol = flags['--token'] ?? 'USDT';
+  const merchant = flags['--merchant'] ?? 'ShadeDesk Merchant';
+  const memo = flags['--memo'] ?? 'order-1042';
+  const maxRelayerFeeBps = flags['--max-fee-bps'] !== undefined ? Number(flags['--max-fee-bps']) : 50;
+  const ttlMinutes = flags['--ttl'] !== undefined ? Number(flags['--ttl']) : 60;
   const snap = getSnapshotRegistry();
-  const tok = snap.tokens.find((t) => t.symbol.toUpperCase() === symbol.toUpperCase()) ?? snap.tokens[3];
+  const tok = findTokenOrThrow(snap, symbol);
   const inv = await createMerchantInvoice({
     tokenSymbol: tok.symbol,
     tokenAddress: tok.address,
     decimals: tok.decimals,
     amountUnits: amount,
-    maxRelayerFeeBps: 50,
+    maxRelayerFeeBps,
     merchantLabel: merchant,
     memoTag: memo,
-    ttlMinutes: 60,
+    ttlMinutes,
   });
   console.log(JSON.stringify(inv, null, 2));
 }
 
 async function cmdPayroll(args) {
-  const input = getArg(args, '--input', '10000');
-  const symbol = getArg(args, '--token', 'USDT');
+  const flags = parseFlags(args, ['--input', '--token']);
+  const input = flags['--input'] ?? '10000';
+  const symbol = flags['--token'] ?? 'USDT';
   const snap = getSnapshotRegistry();
-  const tok = snap.tokens.find((t) => t.symbol.toUpperCase() === symbol.toUpperCase()) ?? snap.tokens[3];
+  const tok = findTokenOrThrow(snap, symbol);
   const plan = await buildShieldedPayrollPlan({
     tokenSymbol: tok.symbol,
     tokenAddress: tok.address,
@@ -126,16 +160,25 @@ async function cmdViewingKey() {
 }
 
 async function cmdGuardCheck(args) {
-  const tool = getArg(args, '--tool', 'private_send');
-  const token = getArg(args, '--token', 'USDT');
-  const amount = Number(getArg(args, '--amount', '150'));
-  const chainId = Number(getArg(args, '--chain', '56'));
+  const flags = parseFlags(args, ['--tool', '--token', '--amount', '--chain', '--source']);
+  const tool = flags['--tool'] ?? 'private_send';
+  const token = flags['--token'] ?? 'USDT';
+  const rawAmount = flags['--amount'] ?? '150';
+  const rawChain = flags['--chain'] ?? '56';
+  const toolArgs = { chainId: rawChain, token };
+  if (tool === 'complete_x402_request') {
+    toolArgs.maxAmount = rawAmount;
+    if (flags['--source'] !== undefined) toolArgs.source = flags['--source'];
+  } else {
+    toolArgs.amount = rawAmount;
+    if (flags['--source'] !== undefined) toolArgs.source = flags['--source'];
+  }
   const verdict = evaluateMcpToolCall(
     {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: tool, arguments: { chainId, token, amount } },
+      params: { name: tool, arguments: toolArgs },
     },
     DEFAULT_BSC_GUARD_POLICY,
   );
@@ -281,21 +324,34 @@ async function cmdVerify() {
   if (passed !== checks.length) process.exit(1);
 }
 
-const [, , subcmd = 'help', ...rest] = process.argv;
-switch (subcmd) {
-  case 'registry': await cmdRegistry(); break;
-  case 'invoice': await cmdInvoice(rest); break;
-  case 'payroll': await cmdPayroll(rest); break;
-  case 'viewing-key': await cmdViewingKey(); break;
-  case 'guard-check': await cmdGuardCheck(rest); break;
-  case 'verify': await cmdVerify(); break;
-  default:
-    console.log(`ShadeDesk BNB CLI (powered by @hinkal/common@0.4.2 & @hinkal/mcp@0.0.8)
+const USAGE = `ShadeDesk BNB CLI (powered by @hinkal/common@0.4.2 & @hinkal/mcp@0.0.8)
 Usage:
   node cli/shadedesk.mjs verify
   node cli/shadedesk.mjs registry
-  node cli/shadedesk.mjs invoice [--amount 250] [--token USDT] [--merchant "Shop"] [--memo "ord-1"]
+  node cli/shadedesk.mjs invoice [--amount 250] [--token USDT] [--merchant "Shop"] [--memo "ord-1"] [--max-fee-bps 50] [--ttl 60]
   node cli/shadedesk.mjs payroll [--input 10000] [--token USDT]
   node cli/shadedesk.mjs viewing-key
-  node cli/shadedesk.mjs guard-check [--tool private_send] [--token USDT] [--amount 150] [--chain 56]`);
+  node cli/shadedesk.mjs guard-check [--tool private_send] [--token USDT] [--amount 150] [--chain 56] [--source private]`;
+
+const [, , subcmd = 'help', ...rest] = process.argv;
+try {
+  switch (subcmd) {
+    case 'registry': await cmdRegistry(); break;
+    case 'invoice': await cmdInvoice(rest); break;
+    case 'payroll': await cmdPayroll(rest); break;
+    case 'viewing-key': await cmdViewingKey(); break;
+    case 'guard-check': await cmdGuardCheck(rest); break;
+    case 'verify': await cmdVerify(); break;
+    case 'help':
+    case '--help':
+    case '-h':
+      console.log(USAGE);
+      break;
+    default:
+      console.error(`Unknown command: ${subcmd}\n\n${USAGE}`);
+      process.exitCode = 1;
+  }
+} catch (err) {
+  console.error(`ShadeDesk CLI error: ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
 }

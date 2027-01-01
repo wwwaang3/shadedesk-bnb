@@ -1,11 +1,11 @@
 {
-  "capturedAt": "2026-12-31T14:09:51.447Z",
+  "capturedAt": "2027-01-01T05:43:34.967Z",
   "sourcePackage": "@hinkal/common@0.4.2",
   "chainId": 56,
   "networkName": "BNB Chain",
   "defaultRpcUrl": "https://bsc-rpc.publicnode.com",
   "tokenApiUrl": "https://wallet-prodv12.hinkal.io/server/get-tokens-for-chain",
-  "snapshotBlockNumber": 142573107,
+  "snapshotBlockNumber": 142697554,
   "snapshotGasPriceWei": "50000000",
   "contracts": {
     "hinkalAddress": {

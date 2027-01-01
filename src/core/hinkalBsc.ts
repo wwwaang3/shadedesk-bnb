@@ -38,9 +38,49 @@ export interface HinkalTokenEntry {
   address: string;
   decimals: number;
   wrappedAddress: string | null;
-  allowanceStorageOffset: number | null;
-  balanceStorageOffset: number | null;
+  allowanceStorageOffset: number | string | null;
+  balanceStorageOffset: number | string | null;
   isVyper: boolean;
+}
+
+const HEX_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const HEX_BYTES_RE = /^0x([0-9a-fA-F]{2})*$/;
+const HEX_QUANTITY_RE = /^0x[0-9a-fA-F]+$/;
+
+function assertValidRpcUrl(rpcUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rpcUrl);
+  } catch {
+    throw new Error(`Invalid RPC URL: ${rpcUrl}`);
+  }
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error(`Refusing insecure RPC URL scheme: ${parsed.protocol}`);
+  }
+}
+
+function parseHexQuantityBigInt(hex: string, label: string): bigint {
+  if (typeof hex !== 'string' || !HEX_QUANTITY_RE.test(hex)) {
+    throw new Error(`Invalid hex quantity for ${label}`);
+  }
+  return BigInt(hex);
+}
+
+function parseHexSafeInt(hex: string, label: string): number {
+  const n = parseHexQuantityBigInt(hex, label);
+  if (n > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`Hex quantity exceeds safe integer range for ${label}`);
+  }
+  return Number(n);
+}
+
+function isValidOffset(value: unknown): value is number | string {
+  if (typeof value === 'number') return Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+  if (typeof value === 'string') return HEX_QUANTITY_RE.test(value) || /^\d+$/.test(value);
+  return false;
 }
 
 export interface HinkalBscTelemetry {
@@ -122,11 +162,21 @@ export async function rpcCallWithFallback(
   rpcs: readonly string[] = BSC_RPCS,
   timeoutMs = 7000,
 ): Promise<{ rpcUrl: string; result: string }> {
+  if (!Array.isArray(rpcs) || rpcs.length === 0) {
+    throw new Error(`No RPC endpoints provided for ${method}`);
+  }
+  const safeTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 30_000) : 7000;
   let lastErr: unknown = new Error(`All RPC endpoints failed for ${method}`);
   for (const rpcUrl of rpcs) {
+    try {
+      assertValidRpcUrl(rpcUrl);
+    } catch (err) {
+      lastErr = err;
+      continue;
+    }
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), safeTimeout);
       try {
         const res = await fetch(rpcUrl, {
           method: 'POST',
@@ -137,12 +187,12 @@ export async function rpcCallWithFallback(
         if (!res.ok) {
           throw new Error(`HTTP ${res.status} from ${rpcUrl}`);
         }
-        const json = (await res.json()) as { result?: string; error?: { message?: string } };
+        const json = (await res.json()) as { result?: unknown; error?: { message?: string } };
         if (json.error) {
           throw new Error(json.error.message ?? 'JSON-RPC error');
         }
-        if (typeof json.result !== 'string') {
-          throw new Error(`Unexpected RPC result type for ${method}`);
+        if (typeof json.result !== 'string' || !/^0x[0-9a-fA-F]*$/.test(json.result)) {
+          throw new Error(`Unexpected non-hex RPC result for ${method}`);
         }
         return { rpcUrl, result: json.result };
       } catch (err) {
@@ -156,47 +206,72 @@ export async function rpcCallWithFallback(
 }
 
 function encodeAddressArg(address: string): string {
-  return address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  if (!HEX_ADDRESS_RE.test(address)) {
+    throw new Error(`Invalid EVM address: ${address}`);
+  }
+  return address.toLowerCase().slice(2).padStart(64, '0');
 }
 
 function encodeUint256Arg(value: bigint): string {
+  if (value < 0n || value >= 1n << 256n) {
+    throw new Error(`uint256 argument out of range: ${value.toString()}`);
+  }
   return value.toString(16).padStart(64, '0');
 }
 
 function decodeAddress(hex: string): string {
-  const clean = hex.replace(/^0x/, '');
+  if (typeof hex !== 'string' || !/^0x[0-9a-fA-F]*$/.test(hex)) {
+    return '0x0000000000000000000000000000000000000000';
+  }
+  const clean = hex.slice(2);
   if (clean.length < 64) return '0x0000000000000000000000000000000000000000';
   return '0x' + clean.slice(24, 64);
 }
 
 function decodeUint256(hex: string): bigint {
   if (!hex || hex === '0x') return 0n;
+  if (!HEX_QUANTITY_RE.test(hex)) {
+    throw new Error(`Invalid uint256 hex payload: ${hex.slice(0, 24)}`);
+  }
   return BigInt(hex);
 }
 
-function decodeAddressArray(hex: string): string[] {
-  const clean = hex.replace(/^0x/, '');
+export function decodeAddressArray(hex: string, maxItems = 256): string[] {
+  if (typeof hex !== 'string' || !/^0x[0-9a-fA-F]*$/.test(hex)) return [];
+  const clean = hex.slice(2);
   if (clean.length < 128) return [];
-  const offsetBytes = Number(BigInt('0x' + clean.slice(0, 64)));
-  const lenPos = offsetBytes * 2;
-  const count = Number(BigInt('0x' + clean.slice(lenPos, lenPos + 64)));
+  const offsetBig = BigInt('0x' + clean.slice(0, 64));
+  const maxByteOffset = BigInt(clean.length / 2);
+  if (offsetBig > maxByteOffset - 32n) return [];
+  const lenPos = Number(offsetBig) * 2;
+  if (lenPos + 64 > clean.length) return [];
+  const countBig = BigInt('0x' + clean.slice(lenPos, lenPos + 64));
+  const cap = BigInt(Math.max(0, Math.min(maxItems, 1024)));
+  if (countBig > cap) return [];
+  const count = Number(countBig);
+  if (lenPos + 64 + count * 64 > clean.length) return [];
   const items: string[] = [];
   for (let i = 0; i < count; i++) {
     const start = lenPos + 64 + i * 64;
     const word = clean.slice(start, start + 64);
-    if (word.length === 64) {
-      items.push('0x' + word.slice(24, 64));
-    }
+    if (!/^0{24}[0-9a-fA-F]{40}$/.test(word)) return [];
+    items.push('0x' + word.slice(24, 64));
   }
   return items;
 }
 
 export function formatUnits(value: bigint, decimals = 18, precision = 4): string {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new Error(`Invalid decimals: ${decimals}`);
+  }
+  const safePrec = Number.isInteger(precision) ? Math.max(0, Math.min(precision, decimals)) : 4;
   const neg = value < 0n;
   const abs = neg ? -value : value;
   const base = 10n ** BigInt(decimals);
   const whole = abs / base;
-  const frac = (abs % base).toString().padStart(decimals, '0').slice(0, precision).replace(/0+$/, '');
+  const frac = safePrec > 0
+    ? (abs % base).toString().padStart(decimals, '0').slice(0, safePrec).replace(/0+$/, '')
+    : '';
   return `${neg ? '-' : ''}${whole.toString()}${frac ? '.' + frac : ''}`;
 }
 
@@ -220,17 +295,30 @@ export async function fetchSupportedBscTokens(timeoutMs = 7000): Promise<{
     if (!res.ok) throw new Error(`Hinkal token API HTTP ${res.status}`);
     const data = (await res.json()) as Array<Record<string, unknown>>;
     if (!Array.isArray(data) || data.length === 0) throw new Error('Empty token list');
-    const tokens: HinkalTokenEntry[] = data.map((t) => ({
-      chainId: Number(t.chainId ?? 56),
-      symbol: String(t.symbol ?? ''),
-      name: String(t.name ?? ''),
-      address: String(t.erc20TokenAddress ?? ''),
-      decimals: Number(t.decimals ?? 18),
-      wrappedAddress: t.wrappedErc20TokenAddress ? String(t.wrappedErc20TokenAddress) : null,
-      allowanceStorageOffset: t.allowanceStorageOffset != null ? Number(t.allowanceStorageOffset) : null,
-      balanceStorageOffset: t.balanceStorageOffset != null ? Number(t.balanceStorageOffset) : null,
-      isVyper: Boolean(t.isVyper),
-    }));
+    const tokens: HinkalTokenEntry[] = [];
+    for (const t of data) {
+      if (!t || typeof t !== 'object') continue;
+      const chainId = Number(t.chainId ?? 0);
+      const address = typeof t.erc20TokenAddress === 'string' ? t.erc20TokenAddress.trim() : '';
+      const decimals = Number(t.decimals ?? NaN);
+      const symbol = typeof t.symbol === 'string' ? t.symbol.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 32) : '';
+      const name = typeof t.name === 'string' ? t.name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 64) : '';
+      if (chainId !== BSC_CHAIN_ID || !HEX_ADDRESS_RE.test(address) || !symbol) continue;
+      if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) continue;
+      const wrappedRaw = typeof t.wrappedErc20TokenAddress === 'string' ? t.wrappedErc20TokenAddress.trim() : '';
+      tokens.push({
+        chainId,
+        symbol,
+        name: name || symbol,
+        address,
+        decimals,
+        wrappedAddress: HEX_ADDRESS_RE.test(wrappedRaw) ? wrappedRaw : null,
+        allowanceStorageOffset: isValidOffset(t.allowanceStorageOffset) ? t.allowanceStorageOffset : null,
+        balanceStorageOffset: isValidOffset(t.balanceStorageOffset) ? t.balanceStorageOffset : null,
+        isVyper: Boolean(t.isVyper),
+      });
+    }
+    if (tokens.length === 0) throw new Error('No valid BSC tokens returned');
     return { source: 'live-hinkal-api', tokens };
   } catch {
     return {
@@ -264,15 +352,25 @@ export async function fetchLiveHinkalBscTelemetry(options?: {
       rpcCallWithFallback('eth_gasPrice', [], rpcs, timeoutMs),
     ]);
 
-    const chainId = parseInt(chainIdRes.result, 16);
-    const blockNumber = parseInt(blockRes.result, 16);
+    const chainId = parseHexSafeInt(chainIdRes.result, 'eth_chainId');
+    if (chainId !== BSC_CHAIN_ID) {
+      throw new Error(`Unexpected RPC chainId ${chainId}, expected ${BSC_CHAIN_ID}`);
+    }
+    const blockNumber = parseHexSafeInt(blockRes.result, 'eth_blockNumber');
+    if (blockNumber <= 0) {
+      throw new Error(`Invalid RPC blockNumber ${blockNumber}`);
+    }
     const gasPriceWei = decodeUint256(gasRes.result);
+    const orderedRpcs = Array.from(new Set([chainIdRes.rpcUrl, ...rpcs]));
 
     // Fetch bytecodes for all 10 official Hinkal contracts in parallel
     const entries = Object.entries(baseContracts);
     const bytecodeResults = await Promise.all(
       entries.map(async ([key, info]) => {
-        const res = await rpcCallWithFallback('eth_getCode', [info.address, 'latest'], [chainIdRes.rpcUrl, ...rpcs], timeoutMs);
+        const res = await rpcCallWithFallback('eth_getCode', [info.address, 'latest'], orderedRpcs, timeoutMs);
+        if (!HEX_BYTES_RE.test(res.result)) {
+          throw new Error(`Malformed bytecode hex for ${key}`);
+        }
         const bytes = res.result === '0x' ? 0 : (res.result.length - 2) / 2;
         return {
           key,
@@ -285,7 +383,7 @@ export async function fetchLiveHinkalBscTelemetry(options?: {
     );
 
     const ethCall = (to: string, data: string) =>
-      rpcCallWithFallback('eth_call', [{ to, data }, 'latest'], [chainIdRes.rpcUrl, ...rpcs], timeoutMs);
+      rpcCallWithFallback('eth_call', [{ to, data }, 'latest'], orderedRpcs, timeoutMs);
 
     const [
       rootRes,
@@ -314,18 +412,21 @@ export async function fetchLiveHinkalBscTelemetry(options?: {
           encodeUint256Arg(30n),
       ),
       ethCall(rvfAddr, sel.vaultVersionCount),
-      rpcCallWithFallback('eth_getBalance', [hinkalAddr, 'latest'], [chainIdRes.rpcUrl, ...rpcs], timeoutMs),
+      rpcCallWithFallback('eth_getBalance', [hinkalAddr, 'latest'], orderedRpcs, timeoutMs),
     ]);
 
     const p2Addr = decodeAddress(p2Res.result);
     const p4Addr = decodeAddress(p4Res.result);
     const [p2CodeRes, p4CodeRes, ...erc20BalRes] = await Promise.all([
-      rpcCallWithFallback('eth_getCode', [p2Addr, 'latest'], [chainIdRes.rpcUrl, ...rpcs], timeoutMs),
-      rpcCallWithFallback('eth_getCode', [p4Addr, 'latest'], [chainIdRes.rpcUrl, ...rpcs], timeoutMs),
+      rpcCallWithFallback('eth_getCode', [p2Addr, 'latest'], orderedRpcs, timeoutMs),
+      rpcCallWithFallback('eth_getCode', [p4Addr, 'latest'], orderedRpcs, timeoutMs),
       ...TRACKED_POOL_TOKENS.slice(1).map((t) =>
         ethCall(t.address, sel.balanceOf + encodeAddressArg(hinkalAddr)),
       ),
     ]);
+    if (!HEX_BYTES_RE.test(p2CodeRes.result) || !HEX_BYTES_RE.test(p4CodeRes.result)) {
+      throw new Error('Malformed Poseidon bytecode hex');
+    }
 
     const poolBalances = [
       {

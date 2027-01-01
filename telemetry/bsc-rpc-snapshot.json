@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-31T14:09:51.447Z",
+  "capturedAt": "2027-01-01T05:43:34.967Z",
   "mode": "read-only",
   "walletSpendUsd": 0,
   "track": "Hinkal ($2,500)",
@@ -7,8 +7,8 @@
     "rpcUsed": "https://bsc-dataseed.binance.org/",
     "chainId": 56,
     "chainIdHex": "0x38",
-    "blockNumber": 142573107,
-    "blockHex": "0x87f7e33",
+    "blockNumber": 142697554,
+    "blockHex": "0x8816452",
     "gasPriceWei": "50000000",
     "gasPriceGwei": 0.05
   },
@@ -16,8 +16,8 @@
     "rpcUsed": "https://bsc-testnet-rpc.publicnode.com",
     "chainId": 97,
     "chainIdHex": "0x61",
-    "blockNumber": 151698397,
-    "blockHex": "0x90abbdd",
+    "blockNumber": 151822662,
+    "blockHex": "0x90ca146",
     "gasPriceWei": "100000000",
     "gasPriceGwei": 0.1
   },

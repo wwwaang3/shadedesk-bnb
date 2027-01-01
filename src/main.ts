@@ -51,6 +51,7 @@ interface AppState {
   invoiceFeeBps: number;
   invoiceMemo: string;
   invoice: MerchantInvoicePayload | null;
+  invoiceError: string;
   invoiceQrSvg: string;
   // Tab 3: Viewing Key
   vkRecord: DisclosureRecord;
@@ -98,6 +99,7 @@ const state: AppState = {
   invoiceFeeBps: 50,
   invoiceMemo: 'inv-bsc-2026-1042',
   invoice: null,
+  invoiceError: '',
   invoiceQrSvg: '',
   vkRecord: {
     invoiceId: '0x7c9e2a418f3b0d55e1a0c98261e4b30f129ab34c',
@@ -151,6 +153,22 @@ function esc(value: unknown): string {
     .replaceAll("'", '&#39;');
 }
 
+function safeHexAddr(addr: string): string {
+  return /^0x[0-9a-fA-F]{40}$/.test(addr) ? addr : '0x0000000000000000000000000000000000000000';
+}
+
+function clampPct(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+}
+
+function parseFiniteNumOr(raw: string, fallback: number, min = 0): number {
+  const s = raw.trim();
+  if (s === '') return fallback;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, n);
+}
+
 function shortAddr(addr: string, head = 8, tail = 6): string {
   if (!addr || addr.length <= head + tail + 3) return addr;
   return `${addr.slice(0, head)}…${addr.slice(-tail)}`;
@@ -176,7 +194,7 @@ function parseRecipients(text: string) {
       const [label = 'Recipient', stealthAlias = 'alias.stealth', amountStr = '0'] = line
         .split('|')
         .map((p) => p.trim());
-      return { label, stealthAlias, amountUnits: Number(amountStr) };
+      return { label, stealthAlias, amountUnits: amountStr };
     });
 }
 
@@ -201,6 +219,7 @@ async function computePayroll() {
 }
 
 async function computeInvoice() {
+  state.invoiceError = '';
   try {
     const tok = resolveToken(state.invoiceToken);
     const inv = await createMerchantInvoice({
@@ -213,15 +232,16 @@ async function computeInvoice() {
       memoTag: state.invoiceMemo,
       ttlMinutes: 60,
     });
-    state.invoice = inv;
-    state.invoiceQrSvg = await QRCode.toString(inv.uri, {
+    const svg = await QRCode.toString(inv.uri, {
       type: 'svg',
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: '#0b0f14', light: '#ffffff' },
     });
+    state.invoice = inv;
+    state.invoiceQrSvg = svg.trim().startsWith('<svg') ? svg : '';
   } catch (err) {
-    console.error('Invoice generation failed:', err);
+    state.invoiceError = err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -400,7 +420,7 @@ function renderRegistryTab(): string {
                 .map(
                   (c) => `<tr>
                     <td><strong>${esc(c.label)}</strong></td>
-                    <td class="mono"><a href="https://bscscan.com/address/${esc(c.address)}" target="_blank" rel="noreferrer">${esc(shortAddr(c.address, 10, 6))}</a></td>
+                    <td class="mono"><a href="https://bscscan.com/address/${esc(safeHexAddr(c.address))}" target="_blank" rel="noreferrer">${esc(shortAddr(c.address, 10, 6))}</a></td>
                     <td class="num">${c.bytecodeBytes.toLocaleString()} B</td>
                     <td><span class="pill ${c.verifiedLive ? 'pill-emerald' : 'pill-amber'}">${c.verifiedLive ? 'LIVE' : 'SNAP'}</span></td>
                   </tr>`,
@@ -428,7 +448,7 @@ function renderRegistryTab(): string {
                   <span style="color:var(--text-muted);font-size:11px;margin-left:5px">${esc(tok.name)}</span>
                 </div>
                 <div class="mono" style="font-size:11px;color:var(--text-dim);white-space:nowrap">
-                  ${tok.address === '0x0000000000000000000000000000000000000000' ? 'Native' : `<a href="https://bscscan.com/token/${esc(tok.address)}" target="_blank" rel="noreferrer">${esc(shortAddr(tok.address, 8, 5))}</a>`} · ${tok.decimals}d
+                  ${tok.address === '0x0000000000000000000000000000000000000000' ? 'Native' : `<a href="https://bscscan.com/token/${esc(safeHexAddr(tok.address))}" target="_blank" rel="noreferrer">${esc(shortAddr(tok.address, 8, 5))}</a>`} · ${tok.decimals}d
                 </div>
               </div>`,
             )
@@ -532,12 +552,12 @@ function renderPayrollTab(): string {
               <span class="pill pill-amber">Heuristic Score · −${plan.exposureMetrics.reductionPct}%</span>
             </div>
             <div class="bar-group">
-              <div class="bar-label"><span>Public ERC-20 Batch Payroll (direct BscScan visibility)</span><span class="mono">${plan.exposureMetrics.publicExposureScore}/100</span></div>
-              <div class="bar-track"><div class="bar-fill-rose" style="width:${plan.exposureMetrics.publicExposureScore}%"></div></div>
+              <div class="bar-label"><span>Public ERC-20 Batch Payroll (direct BscScan visibility)</span><span class="mono">${clampPct(plan.exposureMetrics.publicExposureScore)}/100</span></div>
+              <div class="bar-track"><div class="bar-fill-rose" style="width:${clampPct(plan.exposureMetrics.publicExposureScore)}%"></div></div>
             </div>
             <div class="bar-group">
-              <div class="bar-label"><span>Shielded via Hinkal Pool (tx timestamp &amp; relay remain observable)</span><span class="mono">${plan.exposureMetrics.shieldedExposureScore}/100</span></div>
-              <div class="bar-track"><div class="bar-fill-emerald" style="width:${plan.exposureMetrics.shieldedExposureScore}%"></div></div>
+              <div class="bar-label"><span>Shielded via Hinkal Pool (tx timestamp &amp; relay remain observable)</span><span class="mono">${clampPct(plan.exposureMetrics.shieldedExposureScore)}/100</span></div>
+              <div class="bar-track"><div class="bar-fill-emerald" style="width:${clampPct(plan.exposureMetrics.shieldedExposureScore)}%"></div></div>
             </div>
           </div>`
             : ''
@@ -573,10 +593,11 @@ function renderPayrollTab(): string {
             <input id="inv-bps" type="number" min="0" max="500" value="${esc(state.invoiceFeeBps)}" />
           </div>
         </div>
-        <div class="btn-row">
+        <div class="btn-row mb-8">
           <button class="btn btn-primary" id="btn-gen-invoice">Generate Invoice &amp; QR</button>
           ${inv ? `<button class="btn" id="btn-copy-inv">${state.copyFlash === 'inv' ? 'Copied URI ✓' : 'Copy Pay URI'}</button>` : ''}
         </div>
+        ${state.invoiceError ? `<div class="pill pill-rose mb-8">${esc(state.invoiceError)}</div>` : ''}
         ${
           inv
             ? `
@@ -712,7 +733,7 @@ function renderMcpTab(): string {
   const spent24h = state.guardHandler.ledger
     .filter((e) => e.tsMs >= now - 86_400_000)
     .reduce((acc, e) => acc + e.amount, 0);
-  const pct = Math.min(100, Math.round((spent24h / Math.max(1, state.guardPolicy.dailyCap)) * 100));
+  const pct = clampPct(Math.round((spent24h / Math.max(1, state.guardPolicy.dailyCap)) * 100));
   const latestErr = state.guardLog[0]?.jsonRpcError;
   const mcpFilter = state.mcpFilter.trim().toLowerCase();
   const visibleTools = mcpFilter
@@ -880,7 +901,8 @@ function bindEvents() {
   document.getElementById('btn-run-payroll')?.addEventListener('click', async () => {
     state.payrollToken = (document.getElementById('pay-token') as HTMLSelectElement).value;
     state.treasuryInput = (document.getElementById('pay-input') as HTMLInputElement).value;
-    state.variableBps = Number((document.getElementById('pay-bps') as HTMLInputElement).value || 30);
+    const rawBps = (document.getElementById('pay-bps') as HTMLInputElement).value.trim();
+    state.variableBps = rawBps === '' ? 30 : Number(rawBps);
     state.payrollRecipientsText = (document.getElementById('pay-recipients') as HTMLTextAreaElement).value;
     await computePayroll();
     render();
@@ -890,7 +912,8 @@ function bindEvents() {
     state.invoiceMemo = (document.getElementById('inv-memo') as HTMLInputElement).value;
     state.invoiceToken = (document.getElementById('inv-token') as HTMLSelectElement).value;
     state.invoiceAmount = (document.getElementById('inv-amount') as HTMLInputElement).value;
-    state.invoiceFeeBps = Number((document.getElementById('inv-bps') as HTMLInputElement).value || 50);
+    const rawFeeBps = (document.getElementById('inv-bps') as HTMLInputElement).value.trim();
+    state.invoiceFeeBps = rawFeeBps === '' ? 50 : Number(rawFeeBps);
     await computeInvoice();
     render();
   });
@@ -941,10 +964,11 @@ function bindEvents() {
 
   // Tab 4
   const syncPolicy = () => {
-    state.guardPolicy.perTxCap = Math.max(1, Number((document.getElementById('pol-pertx') as HTMLInputElement)?.value || 250));
-    state.guardPolicy.dailyCap = Math.max(1, Number((document.getElementById('pol-daily') as HTMLInputElement)?.value || 1000));
-    state.guardPolicy.maxX402Amount = Math.max(0.1, Number((document.getElementById('pol-x402') as HTMLInputElement)?.value || 5));
+    state.guardPolicy.perTxCap = parseFiniteNumOr((document.getElementById('pol-pertx') as HTMLInputElement)?.value ?? '', 250, 1);
+    state.guardPolicy.dailyCap = parseFiniteNumOr((document.getElementById('pol-daily') as HTMLInputElement)?.value ?? '', 1000, 1);
+    state.guardPolicy.maxX402Amount = parseFiniteNumOr((document.getElementById('pol-x402') as HTMLInputElement)?.value ?? '', 5, 0.1);
     state.guardPolicy.requirePrivateSource = Boolean((document.getElementById('pol-req-priv') as HTMLInputElement)?.checked);
+    state.guardHandler.updatePolicy(state.guardPolicy);
   };
   document.getElementById('btn-eval-mcp')?.addEventListener('click', () => {
     syncPolicy();
@@ -954,14 +978,14 @@ function bindEvents() {
     state.mcpChainInput = (document.getElementById('mcp-chain') as HTMLInputElement).value;
     state.mcpSourceInput = (document.getElementById('mcp-source') as HTMLSelectElement).value;
     const args: Record<string, unknown> = {
-      chainId: Number(state.mcpChainInput || 56),
+      chainId: state.mcpChainInput.trim(),
       token: state.mcpTokenInput.trim(),
     };
     if (state.mcpToolInput === 'complete_x402_request') {
-      args.maxAmount = Number(state.mcpAmountInput || 0);
+      args.maxAmount = state.mcpAmountInput.trim();
       args.source = state.mcpSourceInput;
     } else if (state.mcpToolInput !== 'export_wallet_key' && state.mcpToolInput !== 'get_contract_addresses') {
-      args.amount = Number(state.mcpAmountInput || 0);
+      args.amount = state.mcpAmountInput.trim();
     }
     runGuardScenario(state.mcpToolInput, args);
     render();
@@ -1046,7 +1070,7 @@ function render() {
       <main>${content}</main>
 
       <footer class="footer">
-        <span>Powered by official <span class="mono">@hinkal/common@0.4.2</span> deployments &amp; <span class="mono">@hinkal/mcp@0.0.8</span> tool catalog · ShadeDeskTreasury.sol (22 Foundry tests)</span>
+        <span>Powered by official <span class="mono">@hinkal/common@0.4.2</span> deployments &amp; <span class="mono">@hinkal/mcp@0.0.8</span> tool catalog · ShadeDeskTreasury.sol (40 Foundry tests · 7×256 fuzz)</span>
         <span>Live mainnet reads on BSC (56); payroll notes, QR checkout, viewing keys &amp; MCP firewall run locally in-browser</span>
       </footer>
     </div>

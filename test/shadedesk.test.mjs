@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { loadHinkalCommonBsc } from '../src/core/hinkalSdkBridge.mjs';
 import {
   BSC_CHAIN_ID,
   computeSelectorHint,
+  decodeAddressArray,
   formatUnits,
   getSnapshotRegistry,
+  rpcCallWithFallback,
 } from '../src/core/hinkalBsc.ts';
 import {
   MAX_HINKAL_PROOFLESS_LEAVES,
@@ -390,4 +395,410 @@ test('buildMcpClientConfig emits valid JSON MCP server snippet', () => {
   const parsed = JSON.parse(raw);
   assert.equal(parsed.mcpServers['shadedesk-hinkal-bnb'].env.SHADEDESK_ALLOWED_CHAINS, '56');
   assert.equal(parsed.mcpServers['shadedesk-hinkal-bnb'].env.UPSTREAM_MCP_CMD, 'hinkal-mcp');
+});
+
+const CLI_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli/shadedesk.mjs');
+const SAMPLE_VK_REC = {
+  invoiceId: 'inv-sec-1',
+  chainId: 56,
+  tokenSymbol: 'USDT',
+  amount: '100',
+  relayerFee: '0.8',
+  recipientStealth: 'stealth-sec',
+  timestamp: '2026-12-31T00:00:00Z',
+  memo: 'private memo',
+  auditorLabel: 'Sec Auditor',
+};
+
+// 25
+test('mcpGuard blocks arbitrary 0x token bypasses while allowing verified BSC USDT address', () => {
+  for (const evilToken of ['0xEVIL_SHIB', '0x000000000000000000000000000000000000dEaD', '0x2859e4544C4bB03966803b044A93563Bd2D0DD4D']) {
+    const v = evaluateMcpToolCall({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'private_send', arguments: { chainId: 56, token: evilToken, amount: 10 } },
+    });
+    assert.equal(v.allowed, false, `expected deny for ${evilToken}`);
+    assert.equal(v.code, 'TOKEN_NOT_ALLOWED');
+  }
+
+  const okAddr = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: USDT_BSC, amount: 10 } },
+  });
+  assert.equal(okAddr.allowed, true);
+});
+
+// 26
+test('mcpGuard checks all token aliases and blocks type-confused token args', () => {
+  const aliasConflict = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'private_swap', arguments: { chainId: 56, token: 'USDT', fromToken: 'SHIB', amount: 10 } },
+  });
+  assert.equal(aliasConflict.code, 'TOKEN_NOT_ALLOWED');
+
+  const symConflict = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', symbol: 'PEPE', amount: 10 } },
+  });
+  assert.equal(symConflict.code, 'TOKEN_NOT_ALLOWED');
+
+  const arrayTok = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 3, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: ['SHIB'], amount: 10 } },
+  });
+  assert.equal(arrayTok.code, 'TOKEN_NOT_ALLOWED');
+});
+
+// 27
+test('mcpGuard rejects prototype pollution keys and malformed JSON-RPC envelopes', () => {
+  const polluted = JSON.parse('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"private_send","arguments":{"chainId":56,"token":"USDT","amount":10,"__proto__":{"polluted":true}}}}');
+  assert.equal(evaluateMcpToolCall(polluted).code, 'INVALID_REQUEST');
+
+  const ctor = {
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 10, constructor: {} } },
+  };
+  assert.equal(evaluateMcpToolCall(ctor).code, 'INVALID_REQUEST');
+
+  assert.equal(evaluateMcpToolCall(null).code, 'INVALID_REQUEST');
+  assert.equal(evaluateMcpToolCall({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'private_send', arguments: ['bad'] } }).code, 'INVALID_REQUEST');
+
+  let deep = { amount: 1 };
+  for (let i = 0; i < 10; i++) deep = { nested: deep };
+  assert.equal(evaluateMcpToolCall({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'private_send', arguments: deep } }).code, 'INVALID_REQUEST');
+});
+
+// 28
+test('mcpGuard prevents scalar amount shadowing maxAmount or recipients', () => {
+  const shadowMax = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 1, maxAmount: 9999 } },
+  });
+  assert.equal(shadowMax.code, 'PER_TX_CAP_EXCEEDED');
+  assert.equal(shadowMax.amountChecked, 9999);
+
+  const shadowRec = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: {
+      name: 'private_send',
+      arguments: { chainId: 56, token: 'USDT', amount: 1, recipients: [{ to: '0x1', amount: 400 }, { to: '0x2', amount: 100 }] },
+    },
+  });
+  assert.equal(shadowRec.code, 'PER_TX_CAP_EXCEEDED');
+  assert.equal(shadowRec.amountChecked, 500);
+});
+
+// 29
+test('mcpGuard rejects negative, NaN, Infinity, hex, scientific, and empty recipient amounts', () => {
+  const cases = [
+    { recipients: [{ to: '0x1', amount: 500 }, { to: '0x2', amount: -400 }] },
+    { recipients: [{ to: '0x1', amount: 50 }, { to: '0x2', amount: 'NaN' }] },
+    { recipients: [] },
+    { amount: '0x100' },
+    { amount: '1e5' },
+    { amount: Number.POSITIVE_INFINITY },
+    { amount: -5 },
+    { amount: '   ' },
+  ];
+  for (const extra of cases) {
+    const v = evaluateMcpToolCall({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', ...extra } },
+    });
+    assert.equal(v.allowed, false, `expected reject for ${JSON.stringify(extra)}`);
+    assert.equal(v.code, 'INVALID_AMOUNT');
+  }
+});
+
+// 30
+test('mcpGuard fails closed on non-finite or negative policy caps', () => {
+  for (const bad of [{ perTxCap: Number.NaN }, { dailyCap: -1 }, { maxX402Amount: Number.POSITIVE_INFINITY }]) {
+    const v = evaluateMcpToolCall(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 1 } } },
+      { ...DEFAULT_BSC_GUARD_POLICY, ...bad },
+    );
+    assert.equal(v.allowed, false);
+    assert.equal(v.code, 'INVALID_POLICY');
+  }
+});
+
+// 31
+test('mcpGuard fails closed on corrupt negative or NaN spend ledger entries', () => {
+  const now = 1_760_000_000_000;
+  for (const badAmt of [-500, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const v = evaluateMcpToolCall(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 10 } } },
+      DEFAULT_BSC_GUARD_POLICY,
+      [{ tsMs: now - 1000, amount: badAmt, tool: 'private_send' }],
+      now,
+    );
+    assert.equal(v.code, 'INVALID_POLICY');
+  }
+});
+
+// 32
+test('mcpGuard blocks case/whitespace x402 public source and unknown source', () => {
+  for (const badSrc of [' PUBLIC ', 'Public', 'eoa', '']) {
+    const v = evaluateMcpToolCall({
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'complete_x402_request', arguments: { chainId: 56, token: 'USDC', maxAmount: 0.5, source: badSrc } },
+    });
+    assert.equal(v.code, 'PUBLIC_ACTION_BLOCKED');
+  }
+  const okPrivate = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'complete_x402_request', arguments: { chainId: 56, token: 'USDC', maxAmount: 0.5, source: 'private' } },
+  });
+  assert.equal(okPrivate.allowed, true);
+});
+
+// 33
+test('mcpGuard requires explicit valid chainId on mutating calls and accepts 0x38', () => {
+  const missing = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'private_send', arguments: { token: 'USDT', amount: 10 } },
+  });
+  assert.equal(missing.code, 'CHAIN_NOT_ALLOWED');
+
+  for (const badChain of [true, 56.5, '', 'not-a-chain']) {
+    const v = evaluateMcpToolCall({
+      jsonrpc: '2.0', id: 2, method: 'tools/call',
+      params: { name: 'private_send', arguments: { chainId: badChain, token: 'USDT', amount: 10 } },
+    });
+    assert.equal(v.code, 'CHAIN_NOT_ALLOWED');
+  }
+
+  const hexBsc = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 3, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: '0x38', token: 'USDT', amount: 10 } },
+  });
+  assert.equal(hexBsc.allowed, true);
+});
+
+// 34
+test('createGuardHandler defensively clones policy and supports explicit updatePolicy', () => {
+  const mutablePolicy = {
+    ...DEFAULT_BSC_GUARD_POLICY,
+    allowedTools: [...DEFAULT_BSC_GUARD_POLICY.allowedTools],
+    perTxCap: 50,
+  };
+  const guard = createGuardHandler(mutablePolicy);
+  mutablePolicy.perTxCap = 999_999;
+  mutablePolicy.allowedTools.push('wallet_execute');
+
+  const blocked = guard.handleRequest({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 100 } },
+  });
+  assert.equal(blocked.verdict.code, 'PER_TX_CAP_EXCEEDED');
+
+  guard.updatePolicy({ ...DEFAULT_BSC_GUARD_POLICY, perTxCap: 150 });
+  const allowed = guard.handleRequest({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'private_send', arguments: { chainId: 56, token: 'USDT', amount: 100 } },
+  });
+  assert.equal(allowed.verdict.allowed, true);
+});
+
+// 35
+test('mcpGuard strips control chars and truncates untrusted tool names', () => {
+  const evilName = 'evil\n\r\ttool_' + 'x'.repeat(120);
+  const v = evaluateMcpToolCall({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: evilName, arguments: {} },
+  });
+  assert.equal(v.code, 'UNKNOWN_TOOL');
+  assert.ok(!/[\r\n\t]/.test(v.toolName));
+  assert.ok(v.toolName.length <= 64);
+});
+
+// 36
+test('viewingKey rejects unknown/prototype fields and missing record fields', async () => {
+  await assert.rejects(() => createSelectiveDisclosure(SAMPLE_VK_REC, ['__proto__']));
+  await assert.rejects(() => createSelectiveDisclosure(SAMPLE_VK_REC, ['secretField']));
+  const partial = { ...SAMPLE_VK_REC };
+  delete partial.memo;
+  await assert.rejects(() => createSelectiveDisclosure(partial, ['memo']));
+});
+
+// 37
+test('viewingKey rejects non-canonical keys, bad IV length, and short ciphertext', async () => {
+  const { viewingKey, pkg } = await createSelectiveDisclosure(SAMPLE_VK_REC, ['amount']);
+  const badKey = await verifyAndDecryptDisclosure(pkg, viewingKey.slice(0, -1) + '!', pkg.sha256Commitment);
+  assert.equal(badKey.valid, false);
+  assert.ok(!badKey.error.includes(viewingKey));
+
+  const shortIv = await verifyAndDecryptDisclosure({ ...pkg, ivBase64Url: 'AAAA' }, viewingKey);
+  assert.equal(shortIv.valid, false);
+  assert.equal(shortIv.commitmentMatch, false);
+
+  const shortCt = await verifyAndDecryptDisclosure({ ...pkg, ciphertextBase64Url: 'AAAA' }, viewingKey);
+  assert.equal(shortCt.valid, false);
+  assert.equal(shortCt.commitmentMatch, false);
+});
+
+// 38
+test('viewingKey rejects duplicate/unknown disclosedFields and bad expected commitment', async () => {
+  const { viewingKey, pkg } = await createSelectiveDisclosure(SAMPLE_VK_REC, ['amount', 'tokenSymbol']);
+  const dup = await verifyAndDecryptDisclosure({ ...pkg, disclosedFields: ['amount', 'amount'] }, viewingKey);
+  assert.equal(dup.valid, false);
+
+  const badField = await verifyAndDecryptDisclosure({ ...pkg, disclosedFields: ['amount', '__proto__'] }, viewingKey);
+  assert.equal(badField.valid, false);
+
+  const badHex = await verifyAndDecryptDisclosure(pkg, viewingKey, '0x1234');
+  assert.equal(badHex.valid, false);
+  assert.equal(badHex.commitmentMatch, false);
+});
+
+// 39
+test('viewingKey canonicalJson handles undefined, dangerous keys, circular refs, and NaN', () => {
+  const obj = { b: 2, a: undefined, c: 3 };
+  assert.equal(canonicalJson(obj), '{"b":2,"c":3}');
+  const polluted = JSON.parse('{"__proto__":{"x":1},"ok":true}');
+  assert.equal(canonicalJson(polluted), '{"ok":true}');
+  assert.throws(() => canonicalJson({ x: Number.NaN }));
+  const cyc = {};
+  cyc.self = cyc;
+  assert.throws(() => canonicalJson(cyc));
+});
+
+// 40
+test('viewingKey rejects tampered disclosedFields metadata and wrong key leaks nothing', async () => {
+  const { viewingKey, pkg } = await createSelectiveDisclosure(SAMPLE_VK_REC, ['invoiceId', 'amount']);
+  const tamperedMeta = { ...pkg, disclosedFields: ['invoiceId', 'amount', 'memo'] };
+  const resMeta = await verifyAndDecryptDisclosure(tamperedMeta, viewingKey, pkg.sha256Commitment);
+  assert.equal(resMeta.valid, false);
+  assert.equal(resMeta.commitmentMatch, false);
+
+  const wrongKey = await generateViewingKey();
+  const resKey = await verifyAndDecryptDisclosure(pkg, wrongKey, pkg.sha256Commitment);
+  assert.equal(resKey.valid, false);
+  assert.ok(!resKey.error.includes(wrongKey));
+});
+
+// 41
+test('parseAtomicUnits rejects NaN, Infinity, negative, scientific notation, and oversized input', () => {
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, '1e10', '1.2.3', '', '9'.repeat(101)]) {
+    assert.throws(() => parseAtomicUnits(bad, 18), `expected throw for ${String(bad)}`);
+  }
+  assert.throws(() => parseAtomicUnits('1', -1));
+  assert.throws(() => parseAtomicUnits('1', 37));
+});
+
+// 42
+test('calculateHinkalRelayFee rejects negative amounts and out-of-range bps', () => {
+  assert.throws(() => calculateHinkalRelayFee(-1n, 0n, 30n));
+  assert.throws(() => calculateHinkalRelayFee(100n, -1n, 30n));
+  assert.throws(() => calculateHinkalRelayFee(100n, 1n, -1n));
+  assert.throws(() => calculateHinkalRelayFee(100n, 1n, 10_001n));
+});
+
+// 43
+test('buildShieldedPayrollPlan rejects bad tokenAddress, variableRateBps, and zero recipient', async () => {
+  await assert.rejects(() =>
+    buildShieldedPayrollPlan({
+      tokenSymbol: 'USDT', tokenAddress: '0xBAD', decimals: 18, treasuryInputUnits: '1000',
+      recipients: [{ label: 'A', stealthAlias: 'a', amountUnits: 10 }],
+    }),
+  );
+  await assert.rejects(() =>
+    buildShieldedPayrollPlan({
+      tokenSymbol: 'USDT', tokenAddress: USDT_BSC, decimals: 18, treasuryInputUnits: '1000',
+      variableRateBps: Number.NaN,
+      recipients: [{ label: 'A', stealthAlias: 'a', amountUnits: 10 }],
+    }),
+  );
+  await assert.rejects(() =>
+    buildShieldedPayrollPlan({
+      tokenSymbol: 'USDT', tokenAddress: USDT_BSC, decimals: 18, treasuryInputUnits: '1000',
+      variableRateBps: 1500,
+      recipients: [{ label: 'A', stealthAlias: 'a', amountUnits: 10 }],
+    }),
+  );
+  await assert.rejects(() =>
+    buildShieldedPayrollPlan({
+      tokenSymbol: 'USDT', tokenAddress: USDT_BSC, decimals: 18, treasuryInputUnits: '1000',
+      recipients: [{ label: 'A', stealthAlias: 'a', amountUnits: 0 }],
+    }),
+  );
+});
+
+// 44
+test('createMerchantInvoice rejects NaN bps, invalid TTL, empty merchant, and bad tokenAddress', async () => {
+  for (const overrides of [
+    { maxRelayerFeeBps: Number.NaN },
+    { maxRelayerFeeBps: 12.5 },
+    { ttlMinutes: 0 },
+    { ttlMinutes: Number.NaN },
+    { merchantLabel: '   ' },
+    { tokenAddress: '0x123&amount=0' },
+  ]) {
+    await assert.rejects(() =>
+      createMerchantInvoice({
+        tokenSymbol: 'USDT',
+        tokenAddress: USDT_BSC,
+        decimals: 18,
+        amountUnits: '100',
+        merchantLabel: 'Shop',
+        ...overrides,
+      }),
+    );
+  }
+});
+
+// 45
+test('decodeAddressArray rejects huge offsets, huge counts, non-zero upper bits, and non-hex', () => {
+  assert.deepEqual(decodeAddressArray('not-hex'), []);
+  // offset = 0xffffffff...
+  assert.deepEqual(decodeAddressArray('0x' + 'ff'.repeat(32) + '00'.repeat(32)), []);
+  // offset = 32, count = 1_000_000
+  assert.deepEqual(decodeAddressArray('0x' + '20'.padStart(64, '0') + (1_000_000).toString(16).padStart(64, '0')), []);
+  // dirty upper bits in address word
+  assert.deepEqual(decodeAddressArray('0x' + '20'.padStart(64, '0') + '1'.padStart(64, '0') + '11' + '00'.repeat(31)), []);
+  // valid 1-address array
+  const addrWord = USDT_BSC.slice(2).toLowerCase().padStart(64, '0');
+  assert.deepEqual(
+    decodeAddressArray('0x' + '20'.padStart(64, '0') + '1'.padStart(64, '0') + addrWord),
+    [USDT_BSC.toLowerCase()],
+  );
+});
+
+// 46
+test('formatUnits rejects invalid decimals and rpcCallWithFallback rejects insecure schemes', async () => {
+  assert.throws(() => formatUnits(100n, -1, 2));
+  assert.throws(() => formatUnits(100n, 37, 2));
+  await assert.rejects(() => rpcCallWithFallback('eth_chainId', [], ['http://evil.example.com']));
+  await assert.rejects(() => rpcCallWithFallback('eth_chainId', [], ['file:///etc/passwd']));
+  await assert.rejects(() => rpcCallWithFallback('eth_chainId', [], []));
+});
+
+// 47
+test('CLI rejects unknown commands, unknown flags, missing flag values, and bad token with exit 1', () => {
+  for (const args of [
+    ['bogus-command'],
+    ['invoice', '--bogus', '1'],
+    ['invoice', '--amount'],
+    ['invoice', '--amount', '--token', 'USDC'],
+    ['invoice', '--token', 'FAKECOIN'],
+    ['payroll', '--token', 'FAKECOIN'],
+  ]) {
+    const res = spawnSync(process.execPath, [CLI_PATH, ...args], { encoding: 'utf8' });
+    assert.equal(res.status, 1, `expected exit 1 for ${args.join(' ')}, got ${res.status}: ${res.stderr}`);
+  }
+});
+
+// 48
+test('CLI guard-check returns 0 on allow, 2 on policy deny, supports = syntax and --source', () => {
+  const ok = spawnSync(process.execPath, [CLI_PATH, 'guard-check', '--tool=private_send', '--token=USDT', '--amount=100', '--chain=56'], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).allowed, true);
+
+  const denied = spawnSync(process.execPath, [CLI_PATH, 'guard-check', '--tool', 'complete_x402_request', '--token', 'USDC', '--amount', '0.5', '--chain', '56', '--source', 'public'], { encoding: 'utf8' });
+  assert.equal(denied.status, 2);
+  assert.equal(JSON.parse(denied.stdout).code, 'PUBLIC_ACTION_BLOCKED');
+
+  const badAmt = spawnSync(process.execPath, [CLI_PATH, 'guard-check', '--tool', 'private_send', '--amount', 'NaN', '--chain', '56'], { encoding: 'utf8' });
+  assert.equal(badAmt.status, 2);
+  assert.equal(JSON.parse(badAmt.stdout).code, 'INVALID_AMOUNT');
 });
